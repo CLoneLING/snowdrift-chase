@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="description" content="雪夜追逐 SNOWDRIFT CHASE —— 纯像素画风 Three.js 网页赛车追逐游戏">
+<title>雪夜追逐 · SNOWDRIFT CHASE</title>
+<link rel="stylesheet" href="./style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js", "planck": "./vendor/planck.js" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- 游戏 HUD -->
+<div id="ui" class="hidden">
+  <div id="topbar">
+    <div id="hp-wrap">
+      <div id="hp-head"><span id="hp-label">HP</span><span id="hp-num">100</span></div>
+      <div id="hp-bar"><div id="hp-fill"></div></div>
+    </div>
+    <div id="timer-wrap">
+      <div id="timer">0.00</div>
+      <div id="timer-label">SURVIVED</div>
+    </div>
+    <div id="star-wrap">
+      <div id="stars"></div>
+      <div id="heat-bar"><div id="heat-fill"></div></div>
+      <div id="score">000000</div>
+    </div>
+  </div>
+
+  <div id="speedo"><span id="speed-val">0</span><span id="speed-unit">KM/H</span></div>
+  <div id="combo"></div>
+  <div id="hint">自动给油 · ↓/S 刹车倒车 · ←→/AD 转向 · 空格 漂移 · R 重开</div>
+  <div id="drift-pop"></div>
+  <div id="warn">⚠ 被瞄准 ⚠</div>
+  <div id="heli-warn">🚁 空中锁定 🚁</div>
+</div>
+
+<!-- 开始界面 -->
+<div id="screen-menu" class="screen">
+  <div class="scan"></div>
+  <div class="panel">
+    <div class="kicker">PIXEL · NIGHT · CHASE</div>
+    <h1>雪夜追逐</h1>
+    <div class="sub">SNOWDRIFT&nbsp;CHASE</div>
+    <p class="desc">霓虹雪夜的像素城市，警车不会停下。<br>自动给油，漂移甩尾，撞开轻车，活得越久越好。</p>
+    <div class="ctrls">
+      <span><b>←→ / AD</b> 转向</span>
+      <span><b>↓ / S</b> 刹车·倒车</span>
+      <span><b>SPACE</b> 漂移</span>
+      <span><b>R</b> 重开</span>
+    </div>
+    <div class="cta" id="btn-start">▶ 点击 或 按 回车 开始</div>
+    <div class="best-line" id="menu-best"></div>
+  </div>
+</div>
+
+<!-- 结算界面 -->
+<div id="screen-over" class="screen hidden">
+  <div class="scan"></div>
+  <div class="panel">
+    <div class="kicker" id="over-kicker">BUSTED</div>
+    <h1 id="over-title">你被击毙了</h1>
+    <div class="result-row"><span>生存时间</span><b id="over-time">0.00</b></div>
+    <div class="result-row"><span>技巧得分</span><b id="over-tech">0</b></div>
+    <div class="result-row"><span>总分</span><b id="over-score">0</b></div>
+    <div class="result-row"><span>最佳纪录</span><b id="over-best">0.00</b></div>
+    <div class="result-row new hidden" id="over-newbest">★ NEW BEST ★</div>
+    <div class="cta" id="btn-restart">▶ 按 R 或 点击 重新开始</div>
+  </div>
+</div>
+
+<div id="flash"></div>
+<div id="vignette"></div>
+
+<!-- 触屏控制 -->
+<div id="touch" class="hidden">
+  <div class="tbtn" id="t-left">◀</div>
+  <div class="tbtn" id="t-right">▶</div>
+  <div class="tbtn brake" id="t-brake">刹车</div>
+  <div class="tbtn drift" id="t-drift">漂移</div>
+  <div class="gyro-hint" id="gyro-hint">📳 陀螺仪转向中</div>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
