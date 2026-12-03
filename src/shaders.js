@@ -35,8 +35,8 @@ vec3 lightAccum(vec2 wp, float radial, float streak){
     if(d2 > 4200.0) continue;
     float att = lp.z / (1.0 + d2*0.045);
     acc += uLightCol[i] * att * radial;
-    if(streak > 0.0 && dv.y > 0.0 && dv.y < 46.0){
-      float st = exp(-dv.x*dv.x*0.07) * exp(-dv.y*0.05) * step(0.0, dv.y);
+    if(streak > 0.0 && abs(dv.y) < 46.0){
+      float st = exp(-dv.x*dv.x*0.07) * exp(-abs(dv.y)*0.05);
       acc += uLightCol[i] * st * lp.z * 0.85 * streak;
     }
   }
@@ -109,7 +109,7 @@ export function makeRoadMaterial(uniforms) {
         // 纯色沥青：只与雪地区分，不再用 UV 花纹（拐弯处贴图会扭曲）
         vec3 col = mix(vec3(0.042,0.048,0.072), vec3(0.075,0.085,0.12), an);
         // 湿路霓虹反射
-        col += lightAccum(p, 0.35, 0.7);
+        col += lightAccum(p, 0.5, 0.7);
         gl_FragColor = vec4(applyFog(col, vW), 1.0);
       }`,
   });

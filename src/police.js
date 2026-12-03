@@ -281,13 +281,13 @@ export class Heli {
       new THREE.ConeGeometry(7, 30, 16, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.10,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
-    spot.position.y = -15;
+    spot.position.set(0, 15, 0);
     this.spot = spot;
-    g.add(body, cabin, tail, rotor, rotor2, spot);
+    g.add(body, cabin, tail, rotor, rotor2);
     this.mesh = g;
     this.pos = { x: 0, z: 0 };
     this.active = false;
-    scene.add(g);
+    scene.add(g, spot);
     this.mgT = 0;
     this.mgCD = 0;
     this.tracer = aimLineMesh(1, 0xffc23c);
@@ -296,8 +296,9 @@ export class Heli {
   }
 
   update(dt, g) {
-    if (!this.active) { this.mesh.visible = false; return; }
+    if (!this.active) { this.mesh.visible = false; this.spot.visible = false; return; }
     this.mesh.visible = true;
+    this.spot.visible = true;
     // 盘旋在玩家侧后上方
     const pp = g.player.pos;
     const t = performance.now() / 1000;
@@ -309,8 +310,11 @@ export class Heli {
     this.mesh.rotation.y = Math.atan2(g.player.vel.y, g.player.vel.x) + Math.PI;
     this.rotor.rotation.y += dt * 30;
     this.rotor2.rotation.x += dt * 25;
-    this.spot.lookAt(pp.x, 0, pp.y);
-    this.spot.rotation.x += Math.PI; // cone 朝下
+    // 聚光灯：锥顶贴机身、开口对准玩家地面（scene 级节点，直接四元数定向）
+    this.spot.position.set(this.pos.x, 15, this.pos.z);
+    const sd = new THREE.Vector3(pp.x - this.pos.x, -30, pp.y - this.pos.z);
+    if (sd.lengthSq() > 1e-4) sd.normalize(); else sd.set(0, -1, 0);
+    this.spot.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), sd);
 
     // 5 星机枪
     if (g.stars >= CFG.HELI_MG_TIME) {
@@ -339,7 +343,7 @@ export class Heli {
   }
 
   destroy() {
-    this.scene.remove(this.mesh, this.tracer);
+    this.scene.remove(this.mesh, this.tracer, this.spot);
   }
 }
 

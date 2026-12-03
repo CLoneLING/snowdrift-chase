@@ -263,6 +263,9 @@ function startGame() {
   G.time = 0; G.hp = CFG.HP_MAX; G.heat = 0; G.stars = 0;
   G.score = 0; G.combo = 1; G.comboT = 0;
   G.regenT = CFG.HP_REGEN_IVAL;
+  // 远距重生修复：重置城市窗口，确保出生区块(0)必定存在
+  for (const i of [...city.chunks.keys()]) city.destroyChunk(i);
+  city.ensure(0, 0);
   // 出生在第 0 区块路起点上，车头沿路向
   const c0 = city.chunks.get(0);
   if (c0 && c0.main.length >= 2) {
@@ -631,4 +634,4 @@ document.getElementById('btn-pause')?.addEventListener('click', () => togglePaus
 document.getElementById('pause-ov')?.addEventListener('click', () => togglePause(false));
 
 // 调试钩子
-window.__game = { G, city, scene, player: () => player, THREE };
+window.__game = { G, city, scene, player: () => player, THREE, startGame };
