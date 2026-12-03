@@ -1,7 +1,7 @@
 // 警车 AI：追击/拦截/美式别车/横截停 + 瞄准线射击 + 直升机
 import * as THREE from 'three';
 import { Vec2 } from 'planck';
-import { CFG } from './config.js';
+import { CFG } from './config.js?v=2';
 import { Vehicle } from './vehicles.js';
 import { clamp, angleDiff, lerp, rand, TAU } from './utils.js';
 
@@ -278,7 +278,7 @@ export class Heli {
     this.rotor2 = rotor2;
     // 聚光灯锥
     const spot = new THREE.Mesh(
-      new THREE.ConeGeometry(7, 30, 16, 1, true),
+      new THREE.ConeGeometry(7, 46, 16, 1, true),
       new THREE.MeshBasicMaterial({ color: 0xfff3c0, transparent: true, opacity: 0.10,
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
     spot.position.set(0, 15, 0);
@@ -311,9 +311,11 @@ export class Heli {
     this.rotor.rotation.y += dt * 30;
     this.rotor2.rotation.x += dt * 25;
     // 聚光灯：锥顶贴机身、开口对准玩家地面（scene 级节点，直接四元数定向）
-    this.spot.position.set(this.pos.x, 15, this.pos.z);
+    // 锥高 46 > 机身离地 30：底面穿入地下，由地面遮挡，只留光束感（无实体悬浮感）
+    const SH = 46;
     const sd = new THREE.Vector3(pp.x - this.pos.x, -30, pp.y - this.pos.z);
     if (sd.lengthSq() > 1e-4) sd.normalize(); else sd.set(0, -1, 0);
+    this.spot.position.set(this.pos.x + sd.x * SH / 2, 30 + sd.y * SH / 2, this.pos.z + sd.z * SH / 2);
     this.spot.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), sd);
 
     // 5 星机枪

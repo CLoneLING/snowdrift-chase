@@ -1,7 +1,7 @@
 // 城市：区块链生成（主干道/支路/楼宇/路灯/红绿灯/油桶）+ 静态物理 + 光源池
 import * as THREE from 'three';
 import { Box, Circle, Vec2 } from 'planck';
-import { CFG } from './config.js';
+import { CFG } from './config.js?v=2';
 import {
   mulberry32, canvasTexture, distToPolyline, samplePolyline, polylineLength,
   rand, randInt, clamp, rot,
@@ -133,6 +133,7 @@ export class City {
     this.placedRects = [];        // {x,z,w,d,idx} 楼宇占位（全局）
     this.allRoads = [];           // {pts, hw, idx} 全局道路（用于避让）
     this.lights = [];             // {x,z,c:[r,g,b],i}
+    this.lampRecs = [];           // 可撞歪/撞断的灯杆 {grp,x,z,state:'ok'|'tilt'|'broken',anim,fall,pivoted,chunkIdx}
     this.barrels = [];
     this.walls = new Map();       // `${idx}:${edge}` → fixture
     this.time = 0;
@@ -372,14 +373,24 @@ export class City {
     chunk.junctions.push(rec);
     this.lights.push({ x, z, c: [1, 0.2, 0.2], i: 0.55, jrec: rec, chunkIdx: chunk.idx });
     const b = this.world.createBody({ type: 'static', position: new Vec2(x, z) });
-    b.createFixture(new Box(0.4, 0.4), { userData: { kind: 'lamp' } });
+    // 灯杆 rec：子件为世界坐标 → tilt 时先做支点变换
+    const lrec = {
+      grp, x, z, chunkIdx: chunk.idx, chunk, body: b, jrec: rec,
+      state: 'ok', anim: 0, fall: { x: 0, z: 1 }, pivoted: false,
+      light: this.lights[this.lights.length - 1], glow,
+    };
+    b.createFixture(new Box(0.4, 0.4), { userData: { kind: 'lamp', ref: lrec } });
     chunk.bodies.push(b);
+    this.lampRecs.push(lrec);
   }
 
   placeLamps(chunk, rng) {
     const T = textures();
     const geo = this._geoCache;
-    const lampPoles = [], lampHeads = [], lampGlows = [];
+    const glowMat = new THREE.MeshBasicMaterial({
+      map: T.glow.warm, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, fog: false, opacity: 0.5,
+    });
     const len = polylineLength(chunk.main);
     const spacing = 34;                       // 现实路灯间距 ~34u（约30m）
     for (let a = 8; a < len - 6; a += spacing) {
@@ -396,26 +407,35 @@ export class City {
       const lx = s.x + n.x * off * sg, lz = s.z + n.z * off * sg;
       // 靠近路口跳过
       if (chunk.junctions.some((j) => Math.hypot(j.face.position.x - lx, j.face.position.z - lz) < 7)) continue;
-      lampPoles.push({ pos: { x: lx, y: 3.1, z: lz }, scale: { x: 0.3, y: 6.2, z: 0.3 } });
       // 灯头伸向路面
       const ax = lx - n.x * off * sg * 0.32, az = lz - n.z * off * sg * 0.32;
-      lampHeads.push({ pos: { x: ax, y: 6.1, z: az }, scale: { x: 1.1, y: 0.4, z: 0.7 } });
-      lampGlows.push({ pos: { x: ax, y: 6.0, z: az }, scale: { x: 4.5, y: 4.5, z: 1 } });
+      // 每杆独立 Group（子件本地坐标，可整体倾斜/倒伏）
+      const grp = new THREE.Group();
+      grp.position.set(lx, 0, lz);
+      const pole = new THREE.Mesh(geo.box, T.poleMat);
+      pole.scale.set(0.3, 6.2, 0.3); pole.position.set(0, 3.1, 0);
+      const head = new THREE.Mesh(geo.box, T.lampMat);
+      head.scale.set(1.1, 0.4, 0.7); head.position.set(ax - lx, 6.1, az - lz);
+      const glow = new THREE.Mesh(geo.glow, glowMat);
+      glow.scale.set(4.5, 4.5, 1); glow.position.set(ax - lx, 6.0, az - lz); glow.renderOrder = 3;
+      grp.add(pole, head, glow);
+      this.scene.add(grp);
+      chunk.meshes.push(grp);
       chunk.lamps.push({ x: ax, z: az });
-      this.lights.push({ x: ax, z: az, c: [1.0, 0.74, 0.42], i: 0.95, chunkIdx: chunk.idx });
+      const lrec = {
+        grp, x: lx, z: lz, chunkIdx: chunk.idx, chunk,
+        state: 'ok', anim: 0, fall: { x: 0, z: 1 }, pivoted: true,
+        light: null, glow, body: null,
+      };
+      const light = { x: ax, z: az, c: [1.0, 0.74, 0.42], i: 0.95, chunkIdx: chunk.idx };
+      this.lights.push(light);
+      lrec.light = light;
       // 物理（杆）
       const b = this.world.createBody({ type: 'static', position: new Vec2(lx, lz) });
-      b.createFixture(new Box(0.35, 0.35), { userData: { kind: 'lamp' } });
+      b.createFixture(new Box(0.35, 0.35), { userData: { kind: 'lamp', ref: lrec } });
+      lrec.body = b;
       chunk.bodies.push(b);
-    }
-    if (lampPoles.length) {
-      const poles = new THREE.Mesh(mergeGeoms(lampPoles.map((o) => ({ geo: geo.box, pos: o.pos, scale: o.scale }))), T.poleMat);
-      const heads = new THREE.Mesh(mergeGeoms(lampHeads.map((o) => ({ geo: geo.box, pos: o.pos, scale: o.scale }))), T.lampMat);
-      const glows = new THREE.Mesh(mergeGeoms(lampGlows.map((o) => ({ geo: geo.glow, pos: o.pos, scale: o.scale }))),
-        new THREE.MeshBasicMaterial({ map: T.glow.warm, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, opacity: 0.5 }));
-      glows.renderOrder = 3;
-      chunk.meshes.push(poles, heads, glows);
-      this.scene.add(poles, heads, glows);
+      this.lampRecs.push(lrec);
     }
   }
 
@@ -701,14 +721,58 @@ export class City {
     this.allRoads = this.allRoads.filter((r) => r.idx !== idx);
     // 光源按区块归属清理（生成时记录在 l.chunkIdx）
     this.lights = this.lights.filter((l) => l.chunkIdx !== idx);
+    // 灯杆 rec 按区块清理（body 已随 c.bodies 销毁）
+    this.lampRecs = this.lampRecs.filter((r) => r.chunkIdx !== idx);
     this.chunks.delete(idx);
     this.refreshWalls();
+  }
+
+  // 撞灯杆：hard=false 撞歪(tilt)，hard=true 撞断(broken)
+  // (dx,dz)=撞击方向单位向量（杆倒向该方向）
+  hitLamp(rec, dx, dz, hard) {
+    if (!rec || rec.state === 'broken') return;
+    // 支点变换：世界坐标子件 → 杆底局部坐标（仅一次）
+    if (!rec.pivoted) {
+      rec.grp.position.set(rec.x, 0, rec.z);
+      for (const ch of rec.grp.children) { ch.position.x -= rec.x; ch.position.z -= rec.z; }
+      rec.pivoted = true;
+    }
+    rec.fall = { x: dx, z: dz };
+    if (hard) {
+      rec.state = 'broken';
+      if (rec.body) {
+        const arr = rec.chunk.bodies;
+        const i = arr.indexOf(rec.body);
+        if (i >= 0) arr.splice(i, 1);
+        this.world.destroyBody(rec.body);
+        rec.body = null;
+      }
+      if (rec.light) this.lights = this.lights.filter((l) => l !== rec.light);
+      if (rec.glow) rec.glow.visible = false;
+      // 信号灯：停掉红绿灯循环
+      if (rec.jrec) {
+        const jr = rec.chunk.junctions.indexOf(rec.jrec);
+        if (jr >= 0) rec.chunk.junctions.splice(jr, 1);
+      }
+    } else if (rec.state === 'ok') {
+      rec.state = 'tilt';
+    }
   }
 
   // ============ 每帧 ============
   update(dt) {
     this.time += dt;
     const T = textures();
+    // 灯杆撞歪/倒伏动画
+    for (const r of this.lampRecs) {
+      if (r.state === 'ok') continue;
+      const target = r.state === 'broken' ? 1.45 : 0.45;
+      if (r.anim >= target) continue;
+      r.anim = Math.min(target, r.anim + dt * 3.2);
+      // 倒向 fall 方向：轴 = (fall.z, 0, -fall.x)
+      r.grp.quaternion.setFromAxisAngle(
+        new THREE.Vector3(r.fall.z, 0, -r.fall.x), r.anim);
+    }
     for (const c of this.chunks.values()) {
       for (const j of c.junctions) {
         const red = ((this.time + j.phase) % 10) < 5;

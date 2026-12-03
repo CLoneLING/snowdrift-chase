@@ -1,6 +1,6 @@
 // 特效：漫天飞雪 / 漂移拖尾 / 车辙 / 爆炸粒子 / 冒烟 / 冲击波
 import * as THREE from 'three';
-import { CFG } from './config.js';
+import { CFG } from './config.js?v=2';
 import { rand, clamp } from './utils.js';
 
 // ---- 飞雪（Points + 自定义 shader，随相机平铺） ----

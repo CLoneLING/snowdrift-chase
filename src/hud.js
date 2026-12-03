@@ -1,5 +1,5 @@
 // HUD 更新（中英混排）
-import { CFG } from './config.js';
+import { CFG } from './config.js?v=2';
 import { clamp } from './utils.js';
 
 export class HUD {

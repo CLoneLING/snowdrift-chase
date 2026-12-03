@@ -1,7 +1,7 @@
 // 车辆：网格 + 2.5D 街机物理（planck 刚体）
 import * as THREE from 'three';
 import { Box, Vec2 } from 'planck';
-import { CFG } from './config.js';
+import { CFG } from './config.js?v=2';
 import { canvasTexture, clamp, lerp } from './utils.js';
 
 // ---- 车贴图（像素画） ----

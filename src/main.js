@@ -1,12 +1,13 @@
 // 主循环：状态机 / 物理 / 计分 / 摄像机 / 灯光
 import * as THREE from 'three';
 import { World, Vec2, Circle, Box } from 'planck';
-import { CFG } from './config.js';
+import { CFG } from './config.js?v=2';
 import { clamp, lerp, rand, angleDiff, TAU } from './utils.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { HUD } from './hud.js';
-import { City } from './city.js';
+// 注意：city.js 改动后需同步递增 ?v= 绕过浏览器模块缓存（本地开发）
+import { City } from './city.js?v=2';
 import { Vehicle } from './vehicles.js';
 import { PoliceManager, PoliceState } from './police.js';
 import { Snow, DriftTrail, SkidMarks, Particles, Shockwaves } from './effects.js';
@@ -101,22 +102,76 @@ function processContacts() {
 
     // 油桶引爆
     if (kinds.includes('barrel')) {
-      const barrel = ua.kind === 'barrel' ? ua.ref : ub.ref;
+      // fixture userData 只有 kind，body 级 userData 才有 rec —— 兜底取油桶记录
+      const bd = ua.kind === 'barrel' ? (ua.ref || a.getBody().getUserData()) : (ub.ref || b.getBody().getUserData());
+      const barrel = bd && bd.body && typeof bd.alive === 'boolean' ? bd : null;
       const speed = Math.hypot(player.vel.x, player.vel.y);
       const otherRef = ua.kind === 'barrel' ? ub.ref : ua.ref;
-      // 碰撞足够猛 或 被子弹/其他爆炸波及
-      let trigger = barrel.armed === false;
-      if (!trigger) {
-        const impact = (otherRef && otherRef.vel) ? Math.hypot(otherRef.vel.x, otherRef.vel.y) : speed;
-        trigger = impact > 9;
+      if (barrel) {
+        // 碰撞足够猛 或 被子弹/其他爆炸波及
+        let trigger = barrel.armed === false;
+        if (!trigger) {
+          const impact = (otherRef && otherRef.vel) ? Math.hypot(otherRef.vel.x, otherRef.vel.y) : speed;
+          trigger = impact > 9;
+        }
+        if (trigger && barrel.alive) explode(barrel);
       }
-      if (trigger && barrel.alive) explode(barrel);
     }
 
     if (selfIsPlayer) {
       const kind = other.kind;
-      if (kind === 'building' || kind === 'wall' || kind === 'lamp') {
-        // 撞墙/灯杆：不扣血，减速 + 撞击反馈（火花/雪屑）
+      if (kind === 'lamp') {
+        // 诊断计数
+        window.__dbg = window.__dbg || { lamp: 0, sp: [] };
+        window.__dbg.lamp++;
+        const _pv = player.preVel || player.vel;
+        window.__dbg.sp.push(Math.round(Math.hypot(_pv.x, _pv.y)));
+        window.__dbg.last = { hasRec: !!other.ref, breakV: CFG.LAMP_BREAK_V, tiltV: CFG.LAMP_TILT_V, st: other.ref && other.ref.state };
+        // 灯杆分档：≥LAMP_BREAK_V 撞断（动量重算+侧偏）、≥LAMP_TILT_V 撞歪、否则普通减速
+        // 用碰前速度（step 后的 vel 已被碰撞求解器清零）
+        const rec = other.ref;
+        const pv = player.preVel || player.vel;
+        const sp = Math.hypot(pv.x, pv.y);
+        const vx = pv.x, vy = pv.y;
+        const dx = sp > 0.01 ? vx / sp : 1, dz = sp > 0.01 ? vy / sp : 0;
+        if (rec && sp >= CFG.LAMP_BREAK_V && rec.state !== 'broken') {
+          city.hitLamp(rec, dx, dz, true);
+          // 动量重算：车撞断杆后按质量比减速 + 4% 侧向偏移
+          const f = (CFG.CAR_MASS - 0.4 * CFG.LAMP_MASS) / (CFG.CAR_MASS + CFG.LAMP_MASS);
+          const px = -dz * f, pz = dx * f;
+          player.body.setLinearVelocity(new Vec2(vx * f + px * 0.04, vy * f + pz * 0.04));
+          audio.thud(1.3);
+          shake(0.6);
+          particles.burst(rec.x, rec.z, {
+            n: 20, color: [1, 0.85, 0.5], color2: [1, 1, 1],
+            speed: 9, up: 5, life: 0.6, size: 3,
+          });
+          player.stallT = CFG.STALL_TIME * 0.4;
+        } else if (rec && sp >= CFG.LAMP_TILT_V && rec.state === 'ok') {
+          city.hitLamp(rec, dx, dz, false);
+          player.body.setLinearVelocity(new Vec2(vx * 0.55, vy * 0.55));
+          audio.thud(0.9);
+          shake(0.4);
+          particles.burst(rec.x, rec.z, {
+            n: 12, color: [1, 0.85, 0.5], color2: [1, 1, 1],
+            speed: 7, up: 4, life: 0.5, size: 3,
+          });
+          player.stallT = CFG.STALL_TIME * 0.5;
+        } else {
+          // 低速蹭灯杆 / 已倒的杆
+          if (sp > 3) {
+            player.body.setLinearVelocity(new Vec2(vx * 0.35, vy * 0.35));
+            audio.thud(clamp(sp / 30, 0.4, 1.5));
+            shake(Math.min(0.5, sp / 55));
+            particles.burst(player.pos.x, player.pos.y, {
+              n: 12, color: [1, 0.85, 0.5], color2: [1, 1, 1],
+              speed: 7, up: 4, life: 0.5, size: 3,
+            });
+          }
+          player.stallT = CFG.STALL_TIME * 0.6;
+        }
+      } else if (kind === 'building' || kind === 'wall') {
+        // 撞墙：不扣血，减速 + 撞击反馈（火花/雪屑）
         const sp = Math.hypot(player.vel.x, player.vel.y);
         if (sp > 3) {
           player.body.setLinearVelocity(new Vec2(player.vel.x * 0.35, player.vel.y * 0.35));
@@ -621,6 +676,8 @@ function frame(now) {
 function stepPhysics(dt) {
   player.drive(dt, input.steer, 1, input.brake, input.drift);
   // 警车 AI 决策在 police.update（帧率）内已调用 drive
+  // 记录碰前速度：碰撞处理在 step 后运行，届时速度已被求解器清零
+  player.preVel = { x: player.vel.x, y: player.vel.y };
   world.step(dt, 8, 3);
 }
 

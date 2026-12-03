@@ -27,6 +27,12 @@ export const CFG = {
   DRIFT_MIN_V: 6,        // 漂移判定横向速度
   DRIFT_MIN_F: 14,       // 漂移判定前进速度
 
+  // 路灯 / 信号灯撞击分档
+  LAMP_TILT_V: 12,       // 撞歪阈值 u/s（低速只是卡一下）
+  LAMP_BREAK_V: 20,      // 撞断阈值 u/s（高速撞断+动量重算）
+  CAR_MASS: 1500,        // 玩家车等效质量
+  LAMP_MASS: 200,        // 灯杆等效质量
+
   // 生命 / 热度
   HP_MAX: 100,
   HP_REGEN: 3,
