@@ -11,12 +11,19 @@ export class Input {
     this.startPressed = false;
     this.gyro = 0;         // 陀螺仪转向
     this.gyroOn = false;
-    this.isTouch = matchMedia('(pointer: coarse)').matches;
+    // UA 分流：仅手机/平板 UA 走触屏模式；PC（含触屏笔记本）= 键鼠模式，不显示触屏按钮与陀螺仪提示
+    const ua = navigator.userAgent;
+    this.isTouch = /Android|iPhone|iPod|Mobile|Windows Phone|Silk|Opera Mini/i.test(ua)
+      || (/iPad/.test(ua))
+      || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+    if (this.isTouch) document.body.classList.add('touch');
+    this.pausePressed = false;
 
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === 'KeyR') this.restartPressed = true;
+      if (e.code === 'Escape' || e.code === 'KeyP') this.pausePressed = true;
       if (e.code === 'Enter' || e.code === 'Space') {
         this.startPressed = true;
         if (e.code === 'Space') e.preventDefault();
@@ -88,4 +95,5 @@ export class Input {
 
   consumeStart() { const v = this.startPressed; this.startPressed = false; return v; }
   consumeRestart() { const v = this.restartPressed; this.restartPressed = false; return v; }
+  consumePause() { const v = this.pausePressed; this.pausePressed = false; return v; }
 }

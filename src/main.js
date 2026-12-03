@@ -55,6 +55,7 @@ const waves = new Shockwaves(scene);
 // ============ 游戏状态 ============
 const G = {
   state: 'menu',        // menu | play | over
+  paused: false,
   time: 0,
   hp: CFG.HP_MAX,
   heat: 0,
@@ -115,12 +116,16 @@ function processContacts() {
     if (selfIsPlayer) {
       const kind = other.kind;
       if (kind === 'building' || kind === 'wall' || kind === 'lamp') {
-        // 撞墙：不扣血，减速
+        // 撞墙/灯杆：不扣血，减速 + 撞击反馈（火花/雪屑）
         const sp = Math.hypot(player.vel.x, player.vel.y);
-        if (sp > 6) {
+        if (sp > 3) {
           player.body.setLinearVelocity(new Vec2(player.vel.x * 0.35, player.vel.y * 0.35));
           audio.thud(clamp(sp / 30, 0.4, 1.5));
-          shake(Math.min(0.5, sp / 60));
+          shake(Math.min(0.5, sp / 55));
+          particles.burst(player.pos.x, player.pos.y, {
+            n: 12, color: [1, 0.85, 0.5], color2: [1, 1, 1],
+            speed: 7, up: 4, life: 0.5, size: 3,
+          });
         }
         player.stallT = CFG.STALL_TIME * 0.6;
       } else if (kind === 'car') {
@@ -131,8 +136,14 @@ function processContacts() {
           shake(0.25);
         }
       } else if (kind === 'barrel') {
+        // 撞桶未爆：震屏 + 火花反馈
         player.stallT = CFG.STALL_TIME;
-        audio.thud(0.6);
+        audio.thud(0.75);
+        shake(0.35);
+        particles.burst(player.pos.x, player.pos.y, {
+          n: 10, color: [1, 0.6, 0.2], color2: [1, 0.85, 0.4],
+          speed: 6, up: 4, life: 0.45, size: 3,
+        });
       }
     }
 
@@ -246,6 +257,9 @@ function flashScreen(a) { flashT = Math.max(flashT, a); const el = document.getE
 function startGame() {
   audio.ensure(); audio.resume();
   G.state = 'play';
+  G.paused = false;
+  document.getElementById('pause-ov')?.classList.add('hidden');
+  document.getElementById('btn-pause')?.classList.remove('on');
   G.time = 0; G.hp = CFG.HP_MAX; G.heat = 0; G.stars = 0;
   G.score = 0; G.combo = 1; G.comboT = 0;
   G.regenT = CFG.HP_REGEN_IVAL;
@@ -298,6 +312,14 @@ function gameOver() {
 }
 
 // ============ 热度/星级 ============
+function togglePause(force) {
+  if (G.state !== 'play') return;
+  G.paused = typeof force === 'boolean' ? force : !G.paused;
+  document.getElementById('pause-ov')?.classList.toggle('hidden', !G.paused);
+  document.getElementById('btn-pause')?.classList.toggle('on', G.paused);
+  if (G.paused) { audio.engine(0, 0, false); audio.siren(999, false); }
+}
+
 function updateHeat(dt) {
   // 连续热度 0..5：30s 后按 1/25 每秒增长；技巧行为直接扣 heat
   if (G.time > CFG.HEAT_GRACE) G.heat = Math.min(CFG.HEAT_MAX, G.heat + dt / CFG.HEAT_PER_STAR);
@@ -428,12 +450,19 @@ function frame(now) {
   if (dt > 0.1) dt = 0.1;
 
   input.poll();
+  if (input.consumePause()) togglePause();
   if (G.state === 'menu') {
     if (input.consumeStart()) startGame();
   } else if (G.state === 'over') {
     if (input.consumeRestart()) startGame();
   } else {
     if (input.consumeRestart()) startGame();
+  }
+
+  // 暂停：冻结物理与逻辑，只渲染静帧
+  if (G.paused) {
+    renderer.render(scene, camera);
+    return;
   }
 
   // 固定步物理
@@ -597,6 +626,9 @@ requestAnimationFrame(frame);
 // 菜单按钮
 document.getElementById('btn-start')?.addEventListener('click', () => startGame());
 document.getElementById('btn-restart')?.addEventListener('click', () => startGame());
+// 暂停按钮 / 点击遮罩继续
+document.getElementById('btn-pause')?.addEventListener('click', () => togglePause());
+document.getElementById('pause-ov')?.addEventListener('click', () => togglePause(false));
 
 // 调试钩子
 window.__game = { G, city, scene, player: () => player, THREE };

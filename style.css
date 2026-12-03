@@ -39,7 +39,7 @@ html, body {
 #topbar {
   position: absolute; top: 14px; left: 0; right: 0;
   display: flex; justify-content: space-between; align-items: flex-start;
-  padding: 0 22px;
+  padding: 0 58px 0 22px;
 }
 
 #hearts { font-size: 22px; letter-spacing: 4px; text-shadow: 0 0 8px #ff2b55, 2px 2px 0 #400; }
@@ -224,30 +224,63 @@ body.hurt #vignette { background: radial-gradient(ellipse at center, transparent
 #t-brake { right: 124px; font-size: 14px; color: var(--neon-cyan); border-color: rgba(67,232,255,.6); }
 .tbtn.on { background: rgba(90,130,255,.55); }
 .gyro-hint {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
+  position: absolute; left: 50%; bottom: 132px; transform: translateX(-50%);
   font-size: 12px; letter-spacing: 3px; color: var(--neon-cyan);
   text-shadow: 0 0 10px var(--neon-cyan); opacity: 0; transition: opacity .4s;
+  white-space: nowrap;
 }
 .gyro-hint.on { opacity: .9; }
 
-@media (pointer: coarse) {
-  #hint { display: none; }
+/* ---------- 暂停 ---------- */
+#btn-pause {
+  position: absolute; top: 14px; right: 10px;
+  width: 38px; height: 38px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 16px; color: rgba(255,255,255,.85);
+  background: rgba(30,40,80,.45); border: 2px solid rgba(120,160,255,.55);
+  border-radius: 4px; pointer-events: auto; cursor: pointer;
+  text-shadow: 0 0 8px var(--neon-cyan);
 }
+#btn-pause.on { background: rgba(90,130,255,.6); }
+#pause-ov {
+  position: fixed; inset: 0; z-index: 9;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(4,6,18,.62); backdrop-filter: blur(2px);
+  pointer-events: auto; cursor: pointer;
+}
+.pause-box {
+  font-size: 46px; text-align: center; color: #fff;
+  text-shadow: 0 0 16px var(--neon-cyan);
+}
+.pause-t { font-size: 26px; letter-spacing: 10px; margin-top: 14px; }
+.pause-s { font-size: 12px; letter-spacing: 3px; color: var(--neon-cyan); opacity: .85; margin-top: 14px; text-shadow: 0 0 8px var(--neon-cyan); }
+
+body.touch #hint { display: none; }
 
 /* ---------- 竖屏适配 ---------- */
 @media (orientation: portrait) {
-  #topbar { padding: 0 12px; }
-  #hp-wrap { width: 150px; }
-  #hp-num { font-size: 12px; }
-  #timer { font-size: 30px; }
-  #star-wrap { min-width: 130px; }
-  #stars { font-size: 15px; letter-spacing: 3px; }
-  #score { font-size: 13px; }
+  #topbar { padding: 0 46px 0 8px; gap: 6px; }
+  #hp-wrap { width: 104px; }
+  #hp-num { font-size: 11px; }
+  #hp-bar { height: 12px; }
+  #timer { font-size: 23px; }
+  #timer-label { font-size: 7px; letter-spacing: 3px; }
+  #star-wrap { min-width: 0; }
+  #stars { font-size: 13px; letter-spacing: 2px; height: 18px; }
+  #heat-bar { margin-top: 5px; }
+  #score { font-size: 11px; letter-spacing: 1px; margin-top: 5px; }
   #speed-val { font-size: 34px; }
   #speedo { right: 16px; bottom: 130px; }
-  #hint { display: none; }
   #warn { bottom: 24%; font-size: 14px; letter-spacing: 3px; }
   .panel { padding: 32px 22px; }
   .panel h1 { letter-spacing: 8px; }
   .ctrls { gap: 10px; }
+  /* 底部触屏按钮：缩小 + 左右分列防重叠（320px 宽验证：左 12-152，右 168-308） */
+  .tbtn { width: 66px; height: 66px; font-size: 24px; bottom: 18px; }
+  #t-left { left: 12px; }
+  #t-right { left: 86px; }
+  #t-drift { right: 12px; font-size: 12px; }
+  #t-brake { right: 86px; font-size: 12px; }
+  .gyro-hint { bottom: 98px; font-size: 11px; letter-spacing: 2px; }
+  #btn-pause { top: 10px; right: 8px; width: 34px; height: 34px; font-size: 14px; }
 }

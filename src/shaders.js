@@ -106,23 +106,10 @@ export function makeRoadMaterial(uniforms) {
       void main(){
         vec2 p = vW.xz;
         float an = vnoise(p*0.9);
-        vec3 col = mix(vec3(0.055,0.065,0.10), vec3(0.10,0.115,0.16), an);
-        // 积雪：路缘 + 随机雪块
-        float edge = smoothstep(0.68, 0.94, abs(vUv.y-0.5)*2.0);
-        float snowPat = smoothstep(0.62, 0.78, fbm(p*0.11 + 3.7));
-        float snow = clamp(edge*0.95 + snowPat*0.4, 0.0, 1.0);
-        vec3 snowC = vec3(0.78,0.83,0.96) * (0.9 + an*0.1);
-        col = mix(col, snowC, snow);
-        // 车道虚线
-        float dash = step(fract(vUv.x), 0.55);
-        float center = 1.0 - step(0.03, abs(vUv.y-0.5));
-        col = mix(col, vec3(0.82,0.78,0.55), center*dash*(1.0-snow));
-        // 边线
-        float el = step(abs(vUv.y-0.965), 0.014) + step(abs(vUv.y-0.035), 0.014);
-        col = mix(col, vec3(0.62,0.68,0.80), clamp(el,0.0,1.0)*(1.0-snow));
-        // 湿路霓虹反射（拉向相机的光条）
-        float wet = (1.0 - smoothstep(0.35, 0.9, abs(vUv.y-0.5)*2.0)) * (1.0 - snowPat*0.8) * 0.9;
-        col += lightAccum(p, 0.35, wet);
+        // 纯色沥青：只与雪地区分，不再用 UV 花纹（拐弯处贴图会扭曲）
+        vec3 col = mix(vec3(0.042,0.048,0.072), vec3(0.075,0.085,0.12), an);
+        // 湿路霓虹反射
+        col += lightAccum(p, 0.35, 0.7);
         gl_FragColor = vec4(applyFog(col, vW), 1.0);
       }`,
   });
