@@ -43,22 +43,21 @@
 <!-- 开始界面 -->
 <div id="screen-menu" class="screen">
   <div class="scan"></div>
-  <div class="panel">
+  <div class="panel menu-panel">
     <div class="kicker">PIXEL · NIGHT · CHASE</div>
     <h1>雪夜追逐</h1>
     <div class="sub">SNOWDRIFT&nbsp;CHASE</div>
-    <p class="desc">霓虹雪夜的像素城市，警车不会停下。<br>自动给油，漂移甩尾，撞开轻车，活得越久越好。</p>
-    <div class="ctrls">
-      <span><b>←→ / AD</b> 转向</span>
-      <span><b>↓ / S</b> 刹车·倒车</span>
-      <span><b>SPACE</b> 漂移</span>
-      <span><b>R</b> 重开</span>
+    <p class="desc">霓虹雪夜的像素城市，警车不会停下。<br>自动给油，漂移甩尾，活得越久越好。</p>
+
+    <div class="menu-actions">
+      <div class="cta" id="btn-start">▶ 开始游戏</div>
+      <button class="mbtn" id="btn-settings"><span class="mi">⚙</span><span class="ml">设置</span></button>
+      <button class="mbtn" id="btn-info"><span class="mi">ℹ</span><span class="ml">信息</span></button>
     </div>
-    <div class="cta" id="btn-start">▶ 点击 或 按 回车 开始</div>
-    <br/>
-    <br/>
-    <div id="intro" style="text-align: center;color: gray;font-size: 13px;">作者：YuMoo</div>
+
+    <div class="menu-hint">←→ 转向 · 空格 漂移 · ↓ 刹车<span class="tip" data-tip="完整操作说明与玩法细节，见「信息」面板">ℹ</span></div>
     <div class="best-line" id="menu-best"></div>
+    <div class="menu-foot">作者 YuMoo · v1.0 · 纯静态网页 · 无需下载</div>
   </div>
 </div>
 
@@ -74,6 +73,94 @@
     <div class="result-row"><span>最佳纪录</span><b id="over-best">0.00</b></div>
     <div class="result-row new hidden" id="over-newbest">★ NEW BEST ★</div>
     <div class="cta" id="btn-restart">▶ 按 R 或 点击 重新开始</div>
+    <div class="menu-hint over-hint">按 <b>ESC</b> 可在设置与信息面板间切换<span class="tip" data-tip="游戏中按 ESC 暂停；暂停时也可再次暂停。">ℹ</span></div>
+  </div>
+</div>
+
+<!-- 设置弹窗 -->
+<div id="modal-settings" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="modal-title">⚙ 设置</span>
+      <button class="modal-x" data-close aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="opt">
+        <div class="opt-txt">
+          <div class="opt-name">📱 陀螺仪转向<span class="tip" data-tip="仅移动端有效：左右倾斜设备即可转向。iOS 需在屏幕上点一次授权。">ℹ</span></div>
+          <div class="opt-desc">倾斜机身控制方向 · 关闭后只用屏幕按钮</div>
+        </div>
+        <button class="switch" data-setting="gyro" role="switch" aria-checked="true"><i></i></button>
+      </div>
+
+      <div class="opt">
+        <div class="opt-txt">
+          <div class="opt-name">🔊 音效<span class="tip" data-tip="引擎、警笛、枪声与爆炸。全部由 WebAudio 程序合成，没有外部音频文件。">ℹ</span></div>
+          <div class="opt-desc">程序合成音效</div>
+        </div>
+        <button class="switch" data-setting="sound" role="switch" aria-checked="true"><i></i></button>
+      </div>
+
+      <div class="opt">
+        <div class="opt-txt">
+          <div class="opt-name">💥 屏幕震动<span class="tip" data-tip="碰撞与爆炸时的镜头抖动。晕车或低性能设备可以关掉。">ℹ</span></div>
+          <div class="opt-desc">撞击与爆炸反馈</div>
+        </div>
+        <button class="switch" data-setting="shake" role="switch" aria-checked="true"><i></i></button>
+      </div>
+
+      <div class="opt">
+        <div class="opt-txt">
+          <div class="opt-name">🏆 最佳纪录<span class="tip" data-tip="清除本机保存的最高总分，清除后无法恢复。">ℹ</span></div>
+          <div class="opt-desc" id="set-best-line">—</div>
+        </div>
+        <button class="mini danger" id="btn-clear-best">清除</button>
+      </div>
+    </div>
+    <div class="modal-foot">设置保存在本机浏览器 · <span id="set-gyro-note"></span></div>
+  </div>
+</div>
+
+<!-- 信息弹窗 -->
+<div id="modal-info" class="modal hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <span class="modal-title">ℹ 信息</span>
+      <button class="modal-x" data-close aria-label="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <section class="sec">
+        <h3>游戏介绍</h3>
+        <p>俯视角像素雪夜城市。你驾驶一辆黄色跑车在霓虹街道上狂飙，警车从前后包抄：贴脸别车、超车横截，探出车窗瞄准射击。通缉星级越高 AI 越狠，四星起直升机升空锁定，五星机枪扫射。</p>
+        <p>街边汽油桶一撞就炸——能清场，也可能把你自己炸掉半条命。撞倒路灯可以开辟视野；漂移、擦肩、爆炸都会累积技巧分并压低热度。活下来就是胜利。</p>
+      </section>
+
+      <section class="sec">
+        <h3>操作</h3>
+        <div class="key-grid">
+          <div><b>← →</b><span>转向（也可用 A / D）</span></div>
+          <div><b>↓</b><span>刹车 · 倒车</span></div>
+          <div><b>SPACE</b><span>漂移</span></div>
+          <div><b>R</b><span>重新开始</span></div>
+          <div><b>ESC</b><span>暂停 / 关闭面板</span></div>
+          <div><b>触屏</b><span>方向 · 刹车 · 漂移 按钮</span></div>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3>GitHub 仓库</h3>
+        <div class="repo-row">
+          <code id="repo-url">github.com/CLoneLING/snowdrift-chase</code>
+          <button class="mini" id="btn-copy-repo">复制链接</button>
+          <a class="mini link" id="btn-open-repo" href="https://github.com/CLoneLING/snowdrift-chase" target="_blank" rel="noopener">打开</a>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h3>技术</h3>
+        <p class="tech">Three.js r169 · Planck.js 1.5.1（2D 物理）· WebAudio 程序化音效 · 自写 Shader 雪地 / 湿路反射 · 纯静态零构建</p>
+      </section>
+    </div>
   </div>
 </div>
 
@@ -93,6 +180,9 @@
   <div class="tbtn drift" id="t-drift">漂移</div>
   <div class="gyro-hint" id="gyro-hint">📳 陀螺仪转向中</div>
 </div>
+
+<!-- 轻提示 -->
+<div id="toast-wrap"></div>
 
 <script type="module" src="./src/main.js"></script>
 </body>

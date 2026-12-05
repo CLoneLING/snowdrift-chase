@@ -6,6 +6,8 @@ import { clamp, lerp, rand, angleDiff, TAU } from './utils.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { HUD } from './hud.js';
+import { Settings } from './settings.js';
+import { initUI, isModalOpen } from './ui.js';
 // 注意：city.js 改动后需同步递增 ?v= 绕过浏览器模块缓存（本地开发）
 import { City } from './city.js?v=2';
 import { Vehicle } from './vehicles.js';
@@ -46,6 +48,12 @@ const input = new Input();
 const audio = new Audio();
 const hud = new HUD();
 
+// 设置：音效总开关
+audio.muted = !Settings.get('sound');
+Settings.on((k, v) => {
+  if (k === 'sound') audio.setMuted(!v);
+});
+
 // ============ 特效 ============
 const snow = new Snow(scene);
 const trail = new DriftTrail(scene);
@@ -75,6 +83,19 @@ const G = {
   best: Number(localStorage.getItem('snowdrift_best') || 0),
 };
 hud.setBest(G.best);
+
+// ============ 菜单 UI（设置 / 信息 / 提示） ============
+const ui = initUI({
+  isTouch: input.isTouch,
+  best: () => G.best,
+  onOpen: () => { if (G.state === 'play') togglePause(true); },
+  onClose: () => { if (G.state === 'play' && G.paused) togglePause(false); },
+  onClearBest: () => {
+    try { localStorage.removeItem('snowdrift_best'); } catch (_) {}
+    G.best = 0;
+    hud.setBest(0);
+  },
+});
 
 // 玩家车
 const player = new Vehicle(scene, world, { x: 0, y: 0, angle: 0, police: false });
@@ -304,7 +325,10 @@ function bumpCombo() {
 
 // ============ 画面抖动/闪白 ============
 let shakeT = 0, shakeAmp = 0;
-function shake(a) { shakeT = Math.max(shakeT, 0.35); shakeAmp = Math.max(shakeAmp, a); }
+function shake(a) {
+  if (!Settings.get('shake')) return;
+  shakeT = Math.max(shakeT, 0.35); shakeAmp = Math.max(shakeAmp, a);
+}
 let flashT = 0;
 function flashScreen(a) { flashT = Math.max(flashT, a); const el = document.getElementById('flash'); if (el) el.style.opacity = String(a); }
 
@@ -508,9 +532,13 @@ function frame(now) {
   if (dt > 0.1) dt = 0.1;
 
   input.poll();
-  if (input.consumePause()) togglePause();
+  if (input.consumePause()) {
+    if (isModalOpen()) ui.close();
+    else togglePause();
+  }
   if (G.state === 'menu') {
-    if (input.consumeStart()) startGame();
+    const s = input.consumeStart();
+    if (s && !isModalOpen()) startGame();
   } else if (G.state === 'over') {
     if (input.consumeRestart()) startGame();
   } else {
@@ -691,4 +719,4 @@ document.getElementById('btn-pause')?.addEventListener('click', () => togglePaus
 document.getElementById('pause-ov')?.addEventListener('click', () => togglePause(false));
 
 // 调试钩子
-window.__game = { G, city, scene, player: () => player, THREE, startGame };
+window.__game = { G, city, scene, player: () => player, THREE, startGame, audio, input, ui, Settings };

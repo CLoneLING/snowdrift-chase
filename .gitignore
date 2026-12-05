@@ -2,3 +2,5 @@ shot-*.png
 !shot-live2.png
 *.log
 .DS_Store
+cfgHasBreak
+tools/

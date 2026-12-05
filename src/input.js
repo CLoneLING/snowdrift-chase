@@ -1,5 +1,6 @@
 // 键盘 + 触屏 + 陀螺仪输入
 import { clamp } from './utils.js';
+import { Settings } from './settings.js';
 
 export class Input {
   constructor() {
@@ -57,9 +58,10 @@ export class Input {
     bind('btn-start', () => this.startPressed = true, () => {});
     bind('btn-restart', () => this.restartPressed = true, () => {});
 
-    // 陀螺仪转向（可选）
+    // 陀螺仪转向（可选，受设置开关控制）
     const hint = document.getElementById('gyro-hint');
     const enableGyro = async () => {
+      if (!Settings.get('gyro')) return;
       try {
         if (typeof DeviceOrientationEvent !== 'undefined' &&
             typeof DeviceOrientationEvent.requestPermission === 'function') {
@@ -68,6 +70,7 @@ export class Input {
         }
         addEventListener('deviceorientation', (e) => {
           if (e.gamma == null) return;
+          if (!Settings.get('gyro')) return;
           this.gyroOn = true;
           this.gyro = clamp(e.gamma / 28, -1, 1);
           if (hint) hint.classList.add('on');
@@ -79,6 +82,14 @@ export class Input {
       enableGyro();
       document.removeEventListener('touchstart', once);
     });
+    // 设置里关闭陀螺仪：立即停用并隐藏提示
+    Settings.on((k) => {
+      if (k === 'gyro' && !Settings.get('gyro')) {
+        this.gyroOn = false;
+        this.gyro = 0;
+        if (hint) hint.classList.remove('on');
+      }
+    });
   }
 
   poll() {
@@ -87,7 +98,7 @@ export class Input {
     if (this.keys.has('ArrowRight') || this.keys.has('KeyD')) s += 1;
     if (this._touchL) s -= 1;
     if (this._touchR) s += 1;
-    if (this.gyroOn && Math.abs(this.gyro) > 0.12 && s === 0) s = this.gyro;
+    if (Settings.get('gyro') && this.gyroOn && Math.abs(this.gyro) > 0.12 && s === 0) s = this.gyro;
     this.steer = clamp(s, -1, 1);
     this.brake = this.keys.has('ArrowDown') || this.keys.has('KeyS') || !!this._touchBrake;
     this.drift = this.keys.has('Space') || this.keys.has('ShiftLeft') || !!this._touchDrift;

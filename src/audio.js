@@ -12,7 +12,7 @@ export class Audio {
     if (!AC) return;
     this.ctx = new AC();
     this.master = this.ctx.createGain();
-    this.master.gain.value = 0.55;
+    this.master.gain.value = this.muted ? 0 : 0.55;
     this.master.connect(this.ctx.destination);
     this._noiseBuf = this._makeNoise();
     this._engine();
@@ -20,6 +20,12 @@ export class Audio {
   }
 
   resume() { this.ctx?.resume(); }
+
+  // 总开关（设置面板）
+  setMuted(m) {
+    this.muted = !!m;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.55;
+  }
 
   _makeNoise() {
     const len = this.ctx.sampleRate * 1;
