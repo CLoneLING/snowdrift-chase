@@ -3,4 +3,5 @@ shot-*.png
 *.log
 .DS_Store
 cfgHasBreak
+'cfgHasBreak
 tools/
