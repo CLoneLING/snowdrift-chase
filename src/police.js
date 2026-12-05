@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Vec2, Box } from 'planck';
 import { CFG } from './config.js?v=2';
-import { Vehicle } from './vehicles.js?v=4';
+import { Vehicle } from './vehicles.js?v=6';
 import { clamp, angleDiff, lerp, rand, TAU } from './utils.js';
 
 const State = { CHASE: 0, PIT: 1, CROSS: 2, AIM: 3, WRECK: 4, SPAWN: 5 };

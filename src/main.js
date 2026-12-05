@@ -10,8 +10,8 @@ import { Settings } from './settings.js';
 import { initUI, isModalOpen } from './ui.js';
 // 注意：city.js 改动后需同步递增 ?v= 绕过浏览器模块缓存（本地开发）
 import { City } from './city.js?v=2';
-import { Vehicle } from './vehicles.js?v=4';
-import { PoliceManager, PoliceState } from './police.js?v=4';
+import { Vehicle } from './vehicles.js?v=6';
+import { PoliceManager, PoliceState } from './police.js?v=6';
 import { Snow, DriftTrail, SkidMarks, Particles, Shockwaves } from './effects.js';
 import { makeGroundMaterial, makeRoadMaterial, makeLightUniforms, MAX_LIGHTS } from './shaders.js';
 

@@ -186,6 +186,7 @@ export class Vehicle {
     this.world = world;
     this.stallT = 0;
     this.speed01 = 0;
+    this.lastGood = { x, y, a: angle }; // 物理异常时用于复位
   }
 
   get pos() { return this.body.getPosition(); }
@@ -237,8 +238,22 @@ export class Vehicle {
 
   syncMesh() {
     const p = this.body.getPosition();
+    const a = this.body.getAngle();
+    // 物理异常保护：位置/角度出现 NaN（车体嵌进建筑导致求解器爆掉）时
+    // 复位到上一个有效点，避免车体卡死、消失或带 NaN 污染整个物理世界
+    if (!isFinite(p.x) || !isFinite(p.y) || !isFinite(a)) {
+      const g = this.lastGood;
+      this.body.setTransform(new Vec2(g.x, g.y), g.a);
+      this.body.setLinearVelocity(new Vec2(0, 0));
+      this.body.setAngularVelocity(0);
+      this.mesh.position.set(g.x, 0, g.y);
+      this.mesh.rotation.y = -g.a;
+      this.stallT = 0.35;
+      return;
+    }
+    this.lastGood = { x: p.x, y: p.y, a };
     this.mesh.position.set(p.x, 0, p.y);
-    this.mesh.rotation.y = -this.body.getAngle();
+    this.mesh.rotation.y = -a;
   }
 
   setTransform(x, y, angle) {
