@@ -121,21 +121,29 @@ function processContacts() {
     const other = ua.kind === 'car' ? ub : ua;
     const selfIsPlayer = (ua.kind === 'car' && ua.ref === player) || (ub.kind === 'car' && ub.ref === player);
 
-    // 油桶引爆（只有玩家高速撞上才引爆；警车撞油桶不会炸）
+    // 油桶引爆（玩家或警车高速撞上都会引爆）
     if (kinds.includes('barrel')) {
       // fixture userData 只有 kind，body 级 userData 才有 rec —— 兜底取油桶记录
       const bd = ua.kind === 'barrel' ? (ua.ref || a.getBody().getUserData()) : (ub.ref || b.getBody().getUserData());
       const barrel = bd && bd.body && typeof bd.alive === 'boolean' ? bd : null;
       const otherRef = ua.kind === 'barrel' ? ub.ref : ua.ref;
-      const playerHit = (ua.kind === 'barrel' && ub.ref === player) || (ub.kind === 'barrel' && ua.ref === player);
+      // 玩家或警车（vehicle.police 指向警车实例）
+      const carHit = !!otherRef && (otherRef === player || !!otherRef.police);
       if (barrel) {
-        // 被爆炸连锁点燃，或玩家高速撞上
+        // 被爆炸连锁点燃，或被车辆高速撞上
         let trigger = barrel.armed === false;
-        if (!trigger && playerHit) {
-          const impact = (otherRef && otherRef.vel) ? Math.hypot(otherRef.vel.x, otherRef.vel.y) : 0;
+        if (!trigger && carHit) {
+          const impact = (otherRef.vel) ? Math.hypot(otherRef.vel.x, otherRef.vel.y) : 0;
           trigger = impact > 9;
         }
-        if (trigger && barrel.alive) explode(barrel);
+        if (trigger && barrel.alive) {
+          explode(barrel);
+          // 撞上油桶的警车直接炸飞（爆炸伤害不足致死时补一 wreck）
+          const cop = carHit ? otherRef.police : null;
+          if (cop && !cop.dead && cop.state !== PoliceState.WRECK) {
+            onWreck(cop, 'boom', { x: barrel.x0, z: barrel.z0 });
+          }
+        }
       }
     }
 
@@ -205,8 +213,8 @@ function processContacts() {
         }
         player.stallT = CFG.STALL_TIME * 0.6;
       } else if (kind === 'car') {
-        const cop = other.ref;
-        if (cop && cop.police) {
+        const cop = other.ref ? other.ref.police : null;
+        if (cop) {
           player.stallT = CFG.STALL_TIME;
           audio.thud(0.8);
           shake(0.25);
@@ -224,7 +232,7 @@ function processContacts() {
     }
 
     // 警车撞楼/撞墙 → 掉血（撞玩家已在 ram 判定）
-    const copRef = (ua.kind === 'car' && ua.ref?.police) ? ua.ref : (ub.kind === 'car' && ub.ref?.police) ? ub.ref : null;
+    const copRef = (ua.kind === 'car' && ua.ref?.police) ? ua.ref.police : (ub.kind === 'car' && ub.ref?.police) ? ub.ref.police : null;
     if (copRef && (other.kind === 'building' || other.kind === 'wall')) {
       const v = copRef.v;
       const sp = Math.hypot(v.vel.x, v.vel.y);

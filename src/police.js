@@ -22,6 +22,7 @@ export class Police {
   constructor(scene, world, city, pos, dir, audio) {
     this.scene = scene; this.world = world; this.city = city; this.audio = audio;
     this.v = new Vehicle(scene, world, { x: pos.x, y: pos.z, angle: dir, police: true });
+    this.v.police = this;   // 车体 → 警车实例（碰撞判定需要拿到 damage/wreck）
     this.state = State.CHASE;
     this.stateT = rand(0, 2);
     this.hp = CFG.POLICE_HP;
