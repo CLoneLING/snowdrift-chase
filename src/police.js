@@ -1,8 +1,8 @@
 // 警车 AI：追击/拦截/美式别车/横截停 + 瞄准线射击 + 直升机
 import * as THREE from 'three';
-import { Vec2 } from 'planck';
+import { Vec2, Box } from 'planck';
 import { CFG } from './config.js?v=2';
-import { Vehicle } from './vehicles.js';
+import { Vehicle } from './vehicles.js?v=4';
 import { clamp, angleDiff, lerp, rand, TAU } from './utils.js';
 
 const State = { CHASE: 0, PIT: 1, CROSS: 2, AIM: 3, WRECK: 4, SPAWN: 5 };
@@ -35,6 +35,13 @@ export class Police {
     this.alive = true;
     this.stuckT = 0;
     this.reverseT = 0;
+    this.halos = this.v.halos || [];
+    this.dead = false;
+    this.blown = false;
+    this.blownT = 0;
+    this.frozen = false;
+    this.lightColor = [1, 0.16, 0.16];
+    this.lightI = 0.5;
 
     // 瞄准线（红色射线）
     this.aimLine = aimLineMesh(1, 0xff2d4a);
@@ -47,13 +54,90 @@ export class Police {
     this.scene.add(this.chargeBar);
   }
 
-  wreck() {
+  // mode: 'ram' 原地报废 | 'boom' 被炸飞
+  wreck(mode = 'ram', blast = null) {
     if (this.state === State.WRECK) return;
     this.state = State.WRECK;
-    this.wreckT = CFG.RESPAWN;
-    this.aimLine.material.opacity = 0;
-    this.chargeBar.material.opacity = 0;
-    // 冒烟由 effects 负责
+    this.hideAim();
+    // 残骸不留射击线：直接删掉瞄准线实体
+    this.disposeAim();
+    // 警灯熄灭
+    if (this.v.bars) { this.v.bars[0].material.opacity = 0; this.v.bars[1].material.opacity = 0; }
+    if (this.halos[0]) this.halos[0].material.opacity = 0;
+    if (this.halos[1]) this.halos[1].material.opacity = 0;
+    if (mode === 'boom') {
+      // 炸飞：远离爆点的冲量 + 翻滚
+      const p = this.v.pos;
+      let dx = p.x - (blast ? blast.x : p.x);
+      let dz = p.y - (blast ? blast.z : p.y);
+      const dl = Math.hypot(dx, dz);
+      if (dl < 0.01) { dx = Math.cos(this.v.angle); dz = Math.sin(this.v.angle); }
+      else { dx /= dl; dz /= dl; }
+      this.v.body.setLinearVelocity(new Vec2(dx * 26, dz * 26));
+      this.v.body.setAngularVelocity((Math.random() - 0.5) * 9);
+      this.blown = true;
+      this.blownT = 0;
+    }
+  }
+
+  // 残骸飞行/落地判定：返回 true 表示可以冻结成永久残骸
+  updateWreck(dt) {
+    if (!this.blown) return true;
+    this.blownT += dt;
+    const v = this.v;
+    const sp = Math.hypot(v.vel.x, v.vel.y);
+    if (sp > 0.05) {
+      v.body.setLinearVelocity(new Vec2(v.vel.x * 0.992, v.vel.y * 0.992));
+      v.body.setAngularVelocity(v.body.getAngularVelocity() * 0.985);
+    }
+    v.syncMesh();
+    // 视觉抛起高度
+    v.mesh.position.y = Math.max(0, 2.6 - this.blownT * 2.2) * Math.min(1, sp / 12);
+    if ((sp < 4 && this.blownT > 0.5) || this.blownT > 2.8) return true;
+    return false;
+  }
+
+  // 转成永久静态残骸（原地留下，可被撞）
+  freezeWreck() {
+    const v = this.v;
+    const p = v.body.getPosition();
+    const a = v.body.getAngle();
+    this.world.destroyBody(v.body);
+    const b = this.world.createBody({ type: 'static', position: new Vec2(p.x, p.y), angle: a });
+    b.createFixture(new Box(CFG.CAR_LEN / 2, CFG.CAR_WID / 2), {
+      friction: 0.35, restitution: 0.08, userData: { kind: 'wreck', ref: this },
+    });
+    v.body = b;
+    v.syncMesh();
+    v.mesh.position.y = -0.08;
+    // 撞毁姿态：车身侧倾（残骸定格，不再运动）
+    v.mesh.rotation.z = (Math.random() - 0.5) * 0.42;
+    // 烧焦：压暗车体（保留一点可辨识度），熄掉所有加色光效（头灯/尾灯/警灯/光晕）
+    v.mesh.traverse((o) => {
+      if (!o.material) return;
+      const arr = Array.isArray(o.material);
+      const mats = arr ? o.material : [o.material];
+      const out = mats.map((m) => {
+        const c = m.clone();
+        if (c.blending === THREE.AdditiveBlending) c.opacity = 0;
+        else {
+          c.color.multiplyScalar(0.42);
+          if (c.emissive) { c.emissive.setRGB(0.06, 0.025, 0.01); c.emissiveIntensity = 1; }
+        }
+        return c;
+      });
+      o.material = arr ? out : out[0];
+    });
+    this.frozen = true;
+    return { mesh: v.mesh, body: b };
+  }
+
+  disposeAim() {
+    if (this.aimDead) return;
+    this.aimDead = true;
+    this.scene.remove(this.aimLine, this.chargeBar);
+    this.aimLine.geometry.dispose(); this.aimLine.material.dispose();
+    this.chargeBar.geometry.dispose(); this.chargeBar.material.dispose();
   }
 
   // 返回 'shot' | 'cancel' | null
@@ -166,12 +250,26 @@ export class Police {
     v.drive(dt, steer, throttle, brake, false);
     v.syncMesh();
 
-    // 警灯闪烁
-    const blink = Math.floor(performance.now() / 160) % 2;
+    // 警灯闪烁：红蓝双闪 + 氛围光晕（参照红绿灯的赛博氛围感）
+    const cyc = (performance.now() / 1000) % 1.0;
+    const strobe = (a, b) => {
+      const e = 0.05;
+      const up = Math.max(0, Math.min(1, (cyc - a) / e));
+      const dn = Math.max(0, Math.min(1, (b - cyc) / e));
+      return Math.min(up, dn);
+    };
+    const rA = Math.max(strobe(0.02, 0.17), strobe(0.23, 0.38));
+    const bA = Math.max(strobe(0.52, 0.67), strobe(0.73, 0.88));
     if (v.bars[0]) {
-      v.bars[0].material.opacity = blink ? 1 : 0.15;
-      v.bars[1].material.opacity = blink ? 0.15 : 1;
+      v.bars[0].material.opacity = 0.22 + rA * 0.78;
+      v.bars[1].material.opacity = 0.22 + bA * 0.78;
     }
+    if (this.halos[0]) this.halos[0].material.opacity = rA * 0.34;
+    if (this.halos[1]) this.halos[1].material.opacity = bA * 0.34;
+    const m = Math.max(rA, bA);
+    if (rA >= bA) this.lightColor = [1, 0.16, 0.16];
+    else this.lightColor = [0.22, 0.42, 1];
+    this.lightI = 0.5 + m * 0.9;
 
     // 瞄准线跟随
     if (this.state === State.AIM) this._setupAimLine(p, this.aimAngle);
@@ -234,11 +332,11 @@ export class Police {
     return steer;
   }
 
-  // 受伤；返回是否被摧毁
+  // 受伤；返回是否被摧毁（状态由 wreck() 统一接管）
   damage(amount) {
-    if (this.state === State.WRECK) return false;
+    if (this.dead || this.state === State.WRECK) return false;
     this.hp -= amount;
-    if (this.hp <= 0) { this.state = State.WRECK; this.wreckT = CFG.RESPAWN; return true; }
+    if (this.hp <= 0) { this.dead = true; return true; }
     return false;
   }
 
@@ -355,6 +453,7 @@ export class PoliceManager {
     this.scene = scene; this.world = world; this.city = city; this.audio = audio;
     this.list = [];
     this.spawnT = 0;
+    this.wrecks = [];
     this.heli = new Heli(scene);
     this.onShot = null;   // (police) => void
     this.onWreck = null;
@@ -387,30 +486,21 @@ export class PoliceManager {
     this._stars = g.stars;
     // 数量控制
     this.spawnT -= dt;
-    const alive = this.list.filter((p) => p.state !== State.WRECK).length;
+    const alive = this.list.length;
     if (alive < this.targetCount() && this.spawnT <= 0) {
       this.spawn(g, Math.random() < 0.5);
       this.spawnT = 2.5;
     }
 
-    let shotAt = null;
-    for (const p of this.list) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
       if (p.state === State.WRECK) {
-        p.wreckT -= dt;
-        if (p.wreckT <= 0) {
-          // 重生到远处
-          const pp = g.player.pos;
-          const pos = this.city.roadBehind(pp.x, pp.y, 60, 130) || this.city.roadAhead(pp.x, pp.y, 60, 130);
-          if (pos) {
-            p.v.setTransform(pos.x, pos.z, Math.atan2(pp.y - pos.z, pp.x - pos.x));
-            p.state = State.CHASE;
-            p.hp = CFG.POLICE_HP;
-            p.stateT = 0;
-            p.aimCD = 2;
-            p.v.mesh.rotation.z = 0;
-          } else {
-            p.wreckT = 2;
-          }
+        // 残骸：被炸飞 → 翻滚滑行 → 落地冻结；原地撞毁 → 直接冻结
+        if (p.updateWreck(dt)) {
+          const rec = p.freezeWreck();
+          this.addWreck(rec);
+          p.disposeAim();
+          this.list.splice(i, 1);
         }
         continue;
       }
@@ -427,9 +517,30 @@ export class PoliceManager {
 
   clearAim() { for (const p of this.list) p.hideAim(); }
 
+  // 残骸仓库：原地留下的撞毁警车（可被撞，上限 16 具）
+  addWreck(rec) {
+    this.wrecks.push(rec);
+    while (this.wrecks.length > 16) {
+      const old = this.wrecks.shift();
+      this.scene.remove(old.mesh);
+      old.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.world.destroyBody(old.body);
+    }
+  }
+
+  clearWrecks() {
+    for (const w of this.wrecks) {
+      this.scene.remove(w.mesh);
+      w.mesh.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+      this.world.destroyBody(w.body);
+    }
+    this.wrecks.length = 0;
+  }
+
   destroy() {
     for (const p of this.list) p.destroy();
     this.list = [];
+    this.clearWrecks();
     this.heli.destroy();
   }
 }

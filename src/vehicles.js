@@ -135,23 +135,31 @@ function carMesh(police) {
   sh.position.y = 0.05;
   sh.renderOrder = 2;
   grp.add(sh);
-  // 警灯（闪烁小面片）
-  let barR = null, barB = null;
+  // 警灯（灯座 + 红蓝双闪灯面 + 大气光晕，参照红绿灯的赛博氛围）
+  let barR = null, barB = null, haloR = null, haloB = null;
   if (police) {
-    const mkBar = (tex) => {
+    const mkGlow = (tex, size, y, op) => {
       const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.6, 3.4),
-        new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+        new THREE.PlaneGeometry(size, size),
+        new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       m.rotation.x = -Math.PI / 2;
-      m.position.y = 1.15;
+      m.position.y = y;
       m.renderOrder = 4;
       return m;
     };
-    barR = mkBar(T.glowRed); barR.position.x = -0.4;
-    barB = mkBar(T.glowBlue); barB.position.x = 0.4;
-    grp.add(barR, barB);
+    // 灯座（深色横条，像红绿灯的灯箱）
+    const house = new THREE.Mesh(
+      new THREE.BoxGeometry(2.0, 0.3, 0.86),
+      new THREE.MeshBasicMaterial({ color: 0x080b13, fog: true }));
+    house.position.y = 1.02;
+    grp.add(house);
+    barR = mkGlow(T.glowRed, 1.6, 1.2, 0); barR.position.x = -0.44;
+    barB = mkGlow(T.glowBlue, 1.6, 1.2, 0); barB.position.x = 0.44;
+    haloR = mkGlow(T.glowRed, 6.4, 1.26, 0); haloR.position.x = -0.44;
+    haloB = mkGlow(T.glowBlue, 6.4, 1.26, 0); haloB.position.x = 0.44;
+    grp.add(barR, barB, haloR, haloB);
   }
-  return { grp, bars: [barR, barB], bodyMesh: body };
+  return { grp, bars: [barR, barB], halos: [haloR, haloB], bodyMesh: body };
 }
 
 // ---- 车辆实体 ----
@@ -162,6 +170,7 @@ export class Vehicle {
     const built = carMesh(police);
     this.mesh = built.grp;
     this.bars = built.bars;
+    this.halos = built.halos;
     this.bodyMesh = built.bodyMesh;
     scene.add(this.mesh);
 

@@ -10,8 +10,8 @@ import { Settings } from './settings.js';
 import { initUI, isModalOpen } from './ui.js';
 // 注意：city.js 改动后需同步递增 ?v= 绕过浏览器模块缓存（本地开发）
 import { City } from './city.js?v=2';
-import { Vehicle } from './vehicles.js';
-import { PoliceManager, PoliceState } from './police.js';
+import { Vehicle } from './vehicles.js?v=4';
+import { PoliceManager, PoliceState } from './police.js?v=4';
 import { Snow, DriftTrail, SkidMarks, Particles, Shockwaves } from './effects.js';
 import { makeGroundMaterial, makeRoadMaterial, makeLightUniforms, MAX_LIGHTS } from './shaders.js';
 
@@ -121,18 +121,18 @@ function processContacts() {
     const other = ua.kind === 'car' ? ub : ua;
     const selfIsPlayer = (ua.kind === 'car' && ua.ref === player) || (ub.kind === 'car' && ub.ref === player);
 
-    // 油桶引爆
+    // 油桶引爆（只有玩家高速撞上才引爆；警车撞油桶不会炸）
     if (kinds.includes('barrel')) {
       // fixture userData 只有 kind，body 级 userData 才有 rec —— 兜底取油桶记录
       const bd = ua.kind === 'barrel' ? (ua.ref || a.getBody().getUserData()) : (ub.ref || b.getBody().getUserData());
       const barrel = bd && bd.body && typeof bd.alive === 'boolean' ? bd : null;
-      const speed = Math.hypot(player.vel.x, player.vel.y);
       const otherRef = ua.kind === 'barrel' ? ub.ref : ua.ref;
+      const playerHit = (ua.kind === 'barrel' && ub.ref === player) || (ub.kind === 'barrel' && ua.ref === player);
       if (barrel) {
-        // 碰撞足够猛 或 被子弹/其他爆炸波及
+        // 被爆炸连锁点燃，或玩家高速撞上
         let trigger = barrel.armed === false;
-        if (!trigger) {
-          const impact = (otherRef && otherRef.vel) ? Math.hypot(otherRef.vel.x, otherRef.vel.y) : speed;
+        if (!trigger && playerHit) {
+          const impact = (otherRef && otherRef.vel) ? Math.hypot(otherRef.vel.x, otherRef.vel.y) : 0;
           trigger = impact > 9;
         }
         if (trigger && barrel.alive) explode(barrel);
@@ -191,7 +191,7 @@ function processContacts() {
           }
           player.stallT = CFG.STALL_TIME * 0.6;
         }
-      } else if (kind === 'building' || kind === 'wall') {
+      } else if (kind === 'building' || kind === 'wall' || kind === 'wreck') {
         // 撞墙：不扣血，减速 + 撞击反馈（火花/雪屑）
         const sp = Math.hypot(player.vel.x, player.vel.y);
         if (sp > 3) {
@@ -230,7 +230,7 @@ function processContacts() {
       const sp = Math.hypot(v.vel.x, v.vel.y);
       if (sp > 18) {
         const dead = copRef.damage((sp - 18) * 4);
-        if (dead) onWreck(copRef);
+        if (dead) onWreck(copRef, 'ram');
       }
     }
   }
@@ -255,7 +255,7 @@ function explode(barrel) {
     const d = Math.hypot(p.v.pos.x - x, p.v.pos.y - z);
     if (d < CFG.BOOM_RADIUS) {
       const dead = p.damage(CFG.BOOM_DMG * 2 * (1 - d / CFG.BOOM_RADIUS));
-      if (dead) { onWreck(p); addScore(CFG.WRECK_SCORE, 'WRECK +'); }
+      if (dead) { onWreck(p, 'boom', { x, z }); }
       else {
         const a = Math.atan2(p.v.pos.y - z, p.v.pos.x - x);
         p.v.body.applyForceToCenter(new Vec2(Math.cos(a) * 700, Math.sin(a) * 700), true);
@@ -298,10 +298,15 @@ function damagePlayer(amount, cause) {
   }
 }
 
-function onWreck(p) {
+function onWreck(p, mode = 'ram', blast = null) {
   audio.wreck();
+  // 原地留下残骸；被炸时还会炸飞翻滚
+  p.wreck(mode, blast);
   particles.burst(p.v.pos.x, p.v.pos.y, { n: 30, color: [1, 0.6, 0.2], speed: 14, up: 6, life: 0.9, size: 6 });
-  waves.spawn(p.v.pos.x, p.v.pos.y, 8);
+  if (mode === 'boom') {
+    particles.burst(p.v.pos.x, p.v.pos.y, { n: 18, color: [0.35, 0.35, 0.4], color2: [0.15, 0.15, 0.2], speed: 7, up: 5, life: 2.2, size: 13 });
+    waves.spawn(p.v.pos.x, p.v.pos.y, 8);
+  }
   if (G.state === 'play') { addScore(CFG.WRECK_SCORE, 'WRECK +'); bumpCombo(); G.heat = Math.max(0, G.heat - 0.4); }
 }
 
@@ -361,6 +366,7 @@ function startGame() {
   for (const p of police.list) p.destroy();
   police.list = [];
   police.clearAim();
+  police.clearWrecks();
   document.getElementById('screen-menu')?.classList.add('hidden');
   document.getElementById('screen-over')?.classList.add('hidden');
   document.getElementById('ui')?.classList.remove('hidden');
@@ -439,6 +445,9 @@ function updateLights(center) {
       if (p.state === PoliceState.WRECK) continue;
       const q = p.v.pos, a = p.v.angle;
       addDyn(q.x + Math.cos(a) * 7, q.y + Math.sin(a) * 7, 0.8, 0.85, 0.9, 1.0);
+      // 警灯氛围：红蓝闪染色洒在路面上
+      const lc = p.lightColor;
+      addDyn(q.x, q.y, p.lightI, lc[0], lc[1], lc[2]);
     }
   }
   uniforms.uLightCount.value = k;
@@ -473,7 +482,7 @@ function policeRamCheck(dt) {
       if (rel > CFG.POLICE_RAM_MIN) {
         // 警车掉血（玩家高速撞击可撞毁警车）
         const dead = p.damage((rel - CFG.POLICE_RAM_MIN) * CFG.POLICE_RAM_DMG);
-        if (dead) onWreck(p);
+        if (dead) onWreck(p, 'ram');
         else audio.thud(0.7);
       }
     }
@@ -637,10 +646,18 @@ function frame(now) {
   particles.update(dt);
   waves.update(dt);
 
-  // 冒烟：警车残骸
+  // 冒烟：警车残骸（撞毁留在路边的报废车，持续冒黑烟更醒目）
   for (const p of police.list) {
     if (p.state === PoliceState.WRECK && Math.random() < dt * 12) {
       particles.smoke(p.v.pos.x, p.v.pos.y);
+    }
+  }
+  for (const w of police.wrecks) {
+    if (!w._sm) w._sm = 0;
+    w._sm += dt;
+    if (w._sm > 0.32) {
+      w._sm = 0;
+      particles.smoke(w.mesh.position.x, w.mesh.position.z);
     }
   }
 
@@ -719,4 +736,4 @@ document.getElementById('btn-pause')?.addEventListener('click', () => togglePaus
 document.getElementById('pause-ov')?.addEventListener('click', () => togglePause(false));
 
 // 调试钩子
-window.__game = { G, city, scene, player: () => player, THREE, startGame, audio, input, ui, Settings };
+window.__game = { G, city, scene, player: () => player, THREE, startGame, audio, input, ui, Settings, police, explode, particles, waves };
